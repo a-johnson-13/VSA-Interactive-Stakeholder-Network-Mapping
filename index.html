@@ -46,6 +46,12 @@
     .vsa-node-group:hover circle {
       filter: drop-shadow(0 4px 10px rgba(0, 38, 62, 0.35));
     }
+    .line-clamp-4 {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -301,22 +307,24 @@
 
   </main>
 
-  <!-- Floating Tooltip for Node Hover (Includes General Description) -->
-  <div id="nodeTooltip" class="fixed z-50 pointer-events-none hidden bg-[#00263E] text-white rounded-xl shadow-2xl border border-[#F4B220]/70 p-3.5 max-w-sm text-xs space-y-2">
-    <div>
-      <div id="ttName" class="font-bold text-sm text-[#F4B220] leading-snug"></div>
-      <div id="ttDept" class="text-[11px] text-slate-300 font-medium mt-0.5 hidden"></div>
+  <!-- Floating Tooltip for Node Hover (Standardized Panel Size, Safe Text Wrapping & Truncation) -->
+  <div id="nodeTooltip" class="fixed z-50 pointer-events-none hidden bg-[#00263E] text-white rounded-xl shadow-2xl border border-[#F4B220]/70 p-3.5 w-[350px] max-w-[calc(100vw-24px)] text-xs space-y-2 overflow-hidden">
+    <div class="min-w-0">
+      <div id="ttName" class="font-bold text-sm text-[#F4B220] leading-snug break-words line-clamp-2"></div>
+      <div id="ttDept" class="text-[11px] text-slate-300 font-medium mt-0.5 truncate hidden"></div>
     </div>
-    <p id="ttDescription" class="text-[11px] text-slate-200 leading-relaxed bg-[#0A3A5C]/80 rounded-lg p-2 border border-white/10 max-h-32 overflow-hidden"></p>
-    <div class="grid grid-cols-2 gap-x-3 gap-y-1 pt-1.5 border-t border-white/15">
+    <div class="bg-[#0A3A5C]/80 rounded-lg p-2 border border-white/10">
+      <p id="ttDescription" class="text-[11px] text-slate-200 leading-relaxed break-words line-clamp-4"></p>
+    </div>
+    <div class="grid grid-cols-[105px_1fr] gap-x-2.5 gap-y-1 pt-1.5 border-t border-white/15">
       <span class="text-slate-300">Impact Score:</span>
-      <span id="ttImpact" class="font-bold text-white"></span>
+      <span id="ttImpact" class="font-bold text-white truncate"></span>
       <span class="text-slate-300">Interest Type:</span>
-      <span id="ttInterestType" class="font-semibold text-white"></span>
+      <span id="ttInterestType" class="font-semibold text-white truncate"></span>
       <span class="text-slate-300">Maturity:</span>
-      <span id="ttMaturity" class="font-semibold text-white"></span>
+      <span id="ttMaturity" class="font-semibold text-white truncate"></span>
       <span class="text-slate-300">Geo Affiliation:</span>
-      <span id="ttGeo" class="font-medium text-slate-100"></span>
+      <span id="ttGeo" class="font-medium text-slate-100 truncate"></span>
     </div>
   </div>
 
@@ -326,6 +334,22 @@
     // =========================================================================
     const CSV_FILE_PATH = "Full Stakeholder Register (Cleaned).csv";
     let STAKEHOLDERS = [];
+
+    const INFLUENCE_LEVEL_LABELS = {
+      1: "1 - Negligible",
+      2: "2 - Low",
+      3: "3 - Moderate",
+      4: "4 - High",
+      5: "5 - Extremely High"
+    };
+
+    const INTEREST_LEVEL_LABELS = {
+      1: "1 - Unknown",
+      2: "2 - Low",
+      3: "3 - Moderate",
+      4: "4 - High",
+      5: "5 - Extremely High"
+    };
 
     const MATURITY_TEXT_TO_NUM = {
       "nonexistent": 1,
@@ -344,6 +368,17 @@
       5: "5 - Strong"
     };
 
+    // Exact concentric tier order from inner to outer
+    const GEO_TIER_ORDER = [
+      "Eastern Shore",
+      "VA Region 5",
+      "VA Other",
+      "VA State",
+      "Mid-Atlantic",
+      "National",
+      "International"
+    ];
+
     function parseDelimitedField(val) {
       if (!val) return [];
       if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
@@ -357,9 +392,20 @@
           }
         } catch (_) {}
       }
-      // New CSV uses semicolons (;) to separate multi-select attributes
       const splitter = str.includes(";") ? ";" : ",";
       return str.split(splitter).map(s => s.trim()).filter(Boolean);
+    }
+
+    function normalizeCategoryList(val) {
+      const items = parseDelimitedField(val);
+      const normalized = [];
+      items.forEach(item => {
+        const clean = item === "R&D" ? "Research & Development" : item;
+        if (clean && !normalized.includes(clean)) {
+          normalized.push(clean);
+        }
+      });
+      return normalized;
     }
 
     function parseMaturity(val) {
@@ -393,7 +439,7 @@
             acronym: acronymRaw || fallbackAcronym,
             department: String(row.Department || "").trim(),
             description: String(row["General Description"] || "").trim(),
-            category: parseDelimitedField(row["Stakeholder Category"] || row.Category),
+            category: normalizeCategoryList(row["Stakeholder Category"] || row.Category),
             strategicPillar: parseDelimitedField(row["Strategic Pillar"]),
             geoAffiliation: parseDelimitedField(row["Geo Affiliation"]),
             influenceType: parseDelimitedField(row["Influence Type"]),
@@ -407,7 +453,6 @@
           };
         });
 
-      // Build Organization name -> IDs lookup (supports multi-department organizations cleanly)
       const orgNameToIds = new Map();
       records.forEach(r => {
         const key = r.organization.toLowerCase();
@@ -415,7 +460,6 @@
         orgNameToIds.get(key).push(r.id);
       });
 
-      // Resolve semicolon-separated (or comma-separated) peer connections
       records.forEach(s => {
         if (!s.rawConnections || s.rawConnections === "[]") return;
         const connList = parseDelimitedField(s.rawConnections);
@@ -426,12 +470,10 @@
           if (!cleanTarget) return;
 
           if (orgNameToIds.has(cleanTarget)) {
-            // Link to primary (first) record of that organization to avoid redundant fan-out
             const targetIds = orgNameToIds.get(cleanTarget);
             const primaryId = targetIds.find(id => id !== s.id);
             if (primaryId !== undefined) linkedIds.add(primaryId);
           } else {
-            // Fallback substring match for slight naming variations
             for (const [orgKey, ids] of orgNameToIds.entries()) {
               if (orgKey === s.organization.toLowerCase()) continue;
               if (orgKey === cleanTarget || orgKey.startsWith(cleanTarget + " (")) {
@@ -456,9 +498,9 @@
       { key: "strategicPillar",      label: "Strategic Pillar",      isMulti: true,  format: v => v },
       { key: "geoAffiliation",       label: "Geo Affiliation",       isMulti: true,  format: v => v },
       { key: "influenceType",        label: "Influence Type",        isMulti: true,  format: v => v },
-      { key: "influenceLevel",       label: "Influence Level",       isMulti: false, format: v => `Level ${v}` },
+      { key: "influenceLevel",       label: "Influence Level",       isMulti: false, format: v => INFLUENCE_LEVEL_LABELS[v] || String(v) },
       { key: "interestType",         label: "Interest Type",         isMulti: false, format: v => v },
-      { key: "interestLevel",        label: "Interest Level",        isMulti: false, format: v => `Level ${v}` },
+      { key: "interestLevel",        label: "Interest Level",        isMulti: false, format: v => INTEREST_LEVEL_LABELS[v] || String(v) },
       { key: "relationshipMaturity", label: "Relationship Maturity", isMulti: false, format: v => MATURITY_LABELS[v] || String(v) }
     ];
 
@@ -479,7 +521,22 @@
           values.add(String(val));
         }
       });
-      return Array.from(values).sort((a, b) => {
+
+      const arr = Array.from(values);
+
+      // Arrange Geo Affiliation from inner tier to outer tier
+      if (col.key === "geoAffiliation") {
+        return arr.sort((a, b) => {
+          const idxA = GEO_TIER_ORDER.findIndex(t => t.toLowerCase() === a.toLowerCase());
+          const idxB = GEO_TIER_ORDER.findIndex(t => t.toLowerCase() === b.toLowerCase());
+          const rankA = idxA === -1 ? 999 : idxA;
+          const rankB = idxB === -1 ? 999 : idxB;
+          if (rankA !== rankB) return rankA - rankB;
+          return a.localeCompare(b);
+        });
+      }
+
+      return arr.sort((a, b) => {
         const na = Number(a), nb = Number(b);
         if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
         return a.localeCompare(b);
@@ -638,8 +695,6 @@
     const CENTER_Y = 420;
     const VSA_RADIUS = 36;
 
-    // Exact concentric tier order requested:
-    // Eastern Shore -> VA Region 5 -> VA Other -> VA State -> Mid-Atlantic -> National -> International
     const GEO_TIERS = [
       { key: "Eastern Shore", label: "Eastern Shore", radius: 105 },
       { key: "VA Region 5",   label: "VA Region 5",   radius: 162 },
@@ -653,7 +708,7 @@
     function getStakeholderGeoTier(stakeholder) {
       const geos = (stakeholder.geoAffiliation || []).map(g => g.trim());
       if (geos.length === 0) {
-        return { index: 5, tier: GEO_TIERS[5] }; // Fallback to National
+        return { index: 5, tier: GEO_TIERS[5] };
       }
 
       let bestIdx = Infinity;
@@ -662,9 +717,9 @@
         let idx = GEO_TIERS.findIndex(t => t.key.toLowerCase() === lower);
         if (idx === -1) {
           if (lower === "us" || lower === "usa" || lower.includes("national")) {
-            idx = 5; // National
+            idx = 5;
           } else if (lower.includes("international") || lower.includes("global")) {
-            idx = 6; // International
+            idx = 6;
           } else {
             idx = 5;
           }
@@ -677,7 +732,6 @@
 
     function getNodeRadius(impact, tierCount = 1) {
       const clamped = Math.max(1, Math.min(25, impact));
-      // Scale node radii slightly down only when a single ring is very crowded so nodes stay crisp and non-overlapping
       const crowdScale = tierCount > 60 ? 0.52 : tierCount > 30 ? 0.68 : tierCount > 15 ? 0.85 : 1.0;
       return (13 + Math.sqrt(clamped) * 3.4) * crowdScale;
     }
@@ -693,20 +747,15 @@
 
     function getMaturityStyle(maturity) {
       switch (Number(maturity)) {
-        case 1: return null; // Nonexistent -> No line
-        case 2: return { width: 2.3, dasharray: "3, 5" }; // Emerging
-        case 3: return { width: 2.8, dasharray: null };    // Growing
-        case 4: return { width: 4.5, dasharray: null };    // Established
-        case 5: return { width: 6.8, dasharray: null };    // Strong
+        case 1: return null;
+        case 2: return { width: 2.3, dasharray: "3, 5" };
+        case 3: return { width: 2.8, dasharray: null };
+        case 4: return { width: 4.5, dasharray: null };
+        case 5: return { width: 6.8, dasharray: null };
         default: return null;
       }
     }
 
-    /**
-     * Orders and positions stakeholders around each concentric tier so that:
-     * 1. Connected peer organizations (both intra-tier and cross-tier) are grouped adjacent to each other.
-     * 2. Nodes never overlap, even when many organizations occupy the same tier.
-     */
     function computeClusteredLayout(filtered) {
       const positions = new Map();
       if (filtered.length === 0) return positions;
@@ -720,7 +769,6 @@
         tierBuckets.get(index).push(s);
       });
 
-      // Build undirected adjacency map among currently visible nodes
       const adj = new Map();
       filtered.forEach(s => adj.set(s.id, new Set()));
       filtered.forEach(s => {
@@ -732,12 +780,10 @@
         });
       });
 
-      // Step 1: Connected-component BFS ordering within each tier so peer clusters sit together
       const nodeAngles = new Map();
       tierBuckets.forEach((members, tierIdx) => {
         if (members.length === 0) return;
 
-        // Sort deterministically by degree (most connected first) then ID
         const remaining = new Set(
           [...members]
             .sort((a, b) => (adj.get(b.id).size - adj.get(a.id).size) || (a.id - b.id))
@@ -753,7 +799,6 @@
           while (queue.length > 0) {
             const currId = queue.shift();
             ordered.push(memberMap.get(currId));
-            // Enqueue same-tier connected peers first
             for (const neighborId of adj.get(currId)) {
               if (remaining.has(neighborId)) {
                 remaining.delete(neighborId);
@@ -770,7 +815,6 @@
         });
       });
 
-      // Step 2: Iterative circular barycenter refinement (4 passes) to align cross-tier peer connections
       for (let pass = 0; pass < 4; pass++) {
         tierBuckets.forEach((members) => {
           if (members.length <= 2) return;
@@ -780,7 +824,6 @@
             if (neighbors.length === 0) {
               return { s, angle: nodeAngles.get(s.id), hasPeers: false };
             }
-            // Circular mean of peer angles
             let sinSum = 0, cosSum = 0;
             neighbors.forEach(nid => {
               const a = nodeAngles.get(nid);
@@ -791,7 +834,6 @@
             return { s, angle: meanAngle, hasPeers: true };
           });
 
-          // Sort by target peer angle, keeping unconnected nodes evenly interleaved
           desiredAngles.sort((a, b) => a.angle - b.angle);
           const sortedMembers = desiredAngles.map(d => d.s);
           const anchorAngle = desiredAngles[0].angle;
@@ -802,22 +844,18 @@
         });
       }
 
-      // Step 3: Convert angular order into non-overlapping (x, y) coordinates on each tier
       tierBuckets.forEach((members, tierIdx) => {
         if (members.length === 0) return;
 
-        // Final sort by refined angle
         members.sort((a, b) => nodeAngles.get(a.id) - nodeAngles.get(b.id));
 
         const baseRadius = GEO_TIERS[tierIdx].radius;
         const count = members.length;
 
-        // Calculate required circumference to prevent node overlap
         const radii = members.map(m => getNodeRadius(m.impact, count));
         const totalArcNeeded = radii.reduce((sum, r) => sum + r * 2 + 5, 0);
         const availableCircumference = 2 * Math.PI * baseRadius;
 
-        // If a tier has many nodes, stagger into 2 subtle sub-bands within the tier band so nodes never overlap
         const subBands = totalArcNeeded > availableCircumference * 1.15 ? 2 : 1;
 
         members.forEach((s, idx) => {
@@ -862,7 +900,6 @@
       const positions = computeClusteredLayout(filtered);
       const visibleIds = new Set(filtered.map(s => s.id));
 
-      // Count visible nodes per tier so node sizing adapts cleanly
       const tierCounts = new Map();
       filtered.forEach(s => {
         const { index } = getStakeholderGeoTier(s);
@@ -881,7 +918,7 @@
       svg.appendChild(hubLayer);
       svg.appendChild(nodeLayer);
 
-      // 0. Render Concentric Geo Affiliation Guide Circles & Tier Labels
+      // 0. Concentric Geo Affiliation Guide Circles & Tier Labels
       GEO_TIERS.forEach((tier, idx) => {
         const ringCircle = createSvgEl("circle", {
           cx: CENTER_X,
@@ -912,7 +949,7 @@
         geoRingsLayer.appendChild(labelText);
       });
 
-      // 1. Undirected Peer Connection Lines (clearly visible curved arcs)
+      // 1. Undirected Peer Connection Lines
       const drawnPairs = new Set();
       filtered.forEach(s => {
         s.connections.forEach(targetId => {
@@ -934,7 +971,6 @@
           let nx = -dy / dist;
           let ny = dx / dist;
 
-          // Curve outward away from the central VSA hub so peer lines don't tangle with radial lines
           const toCenterX = CENTER_X - midX;
           const toCenterY = CENTER_Y - midY;
           if (nx * toCenterX + ny * toCenterY > 0) {
@@ -1060,6 +1096,15 @@
       });
     }
 
+    function formatTruncatedDescription(rawDesc, maxChars = 210) {
+      const cleaned = String(rawDesc || "").replace(/\s+/g, " ").trim();
+      if (!cleaned) return "No description provided.";
+      if (cleaned.length <= maxChars) return cleaned;
+      const sliced = cleaned.slice(0, maxChars);
+      const lastSpace = sliced.lastIndexOf(" ");
+      return (lastSpace > maxChars * 0.7 ? sliced.slice(0, lastSpace) : sliced) + "...";
+    }
+
     function attachNodeInteractions(group, stakeholder, svg) {
       const tooltip = document.getElementById("nodeTooltip");
       let isDragging = false;
@@ -1077,13 +1122,7 @@
         }
 
         const descEl = document.getElementById("ttDescription");
-        if (stakeholder.description) {
-          descEl.textContent = stakeholder.description;
-          descEl.classList.remove("hidden");
-        } else {
-          descEl.textContent = "No description provided.";
-          descEl.classList.remove("hidden");
-        }
+        descEl.textContent = formatTruncatedDescription(stakeholder.description, 210);
 
         document.getElementById("ttImpact").textContent = `${stakeholder.impact} (${stakeholder.influenceLevel} × ${stakeholder.interestLevel})`;
         document.getElementById("ttInterestType").textContent = stakeholder.interestType;
@@ -1139,16 +1178,16 @@
       const tooltip = document.getElementById("nodeTooltip");
       const offset = 14;
       const ttRect = tooltip.getBoundingClientRect();
-      const ttWidth = ttRect.width || 360;
-      const ttHeight = ttRect.height || 220;
+      const ttWidth = ttRect.width || 350;
+      const ttHeight = ttRect.height || 235;
 
       let left = e.clientX + offset;
       let top = e.clientY + offset;
-      if (left + ttWidth > window.innerWidth - 10) left = e.clientX - ttWidth - offset;
-      if (top + ttHeight > window.innerHeight - 10) top = e.clientY - ttHeight - offset;
+      if (left + ttWidth > window.innerWidth - 12) left = e.clientX - ttWidth - offset;
+      if (top + ttHeight > window.innerHeight - 12) top = e.clientY - ttHeight - offset;
 
-      tooltip.style.left = `${Math.max(8, left)}px`;
-      tooltip.style.top = `${Math.max(8, top)}px`;
+      tooltip.style.left = `${Math.max(12, left)}px`;
+      tooltip.style.top = `${Math.max(12, top)}px`;
     }
 
     // =========================================================================
@@ -1176,7 +1215,6 @@
         Unknown: "bg-slate-100 text-slate-700 border-slate-200"
       };
 
-      // Render up to 250 rows in DOM at a time for snappy scrolling, noting if truncated
       const displaySlice = filtered.slice(0, 250);
 
       displaySlice.forEach(s => {
@@ -1321,10 +1359,12 @@
       try {
         const response = await fetch(encodeURI(CSV_FILE_PATH));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        // Decode as windows-1252 to preserve en-dashes/smart quotes cleanly
         const buffer = await response.arrayBuffer();
-        const decoder = new TextDecoder("windows-1252");
-        const csvText = decoder.decode(buffer);
+        // Support UTF-8 (with or without BOM) as well as legacy Windows-1252
+        const utf8Text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+        const csvText = utf8Text.includes("�")
+          ? new TextDecoder("windows-1252").decode(buffer)
+          : utf8Text;
 
         const parsed = Papa.parse(csvText, {
           header: true,
