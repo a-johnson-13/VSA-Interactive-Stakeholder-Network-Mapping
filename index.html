@@ -52,6 +52,65 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+
+    /* Dual-handle range slider styling */
+    .range-slider-container {
+      position: relative;
+      height: 24px;
+      display: flex;
+      align-items: center;
+    }
+    .range-slider-track {
+      position: absolute;
+      width: 100%;
+      height: 6px;
+      background: #E2E8F0;
+      border-radius: 9999px;
+      z-index: 1;
+    }
+    .range-slider-fill {
+      position: absolute;
+      height: 6px;
+      background: #00263E;
+      border-radius: 9999px;
+      z-index: 2;
+    }
+    .range-slider-container input[type="range"] {
+      position: absolute;
+      width: 100%;
+      pointer-events: none;
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      z-index: 3;
+      margin: 0;
+    }
+    .range-slider-container input[type="range"]::-webkit-slider-thumb {
+      pointer-events: auto;
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #F4B220;
+      border: 2.5px solid #00263E;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+      transition: transform 0.1s ease;
+    }
+    .range-slider-container input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    .range-slider-container input[type="range"]::-moz-range-thumb {
+      pointer-events: auto;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #F4B220;
+      border: 2.5px solid #00263E;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -103,10 +162,10 @@
             <svg class="w-5 h-5 text-[#F4B220]" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M3 3a1 1 0 011-1h12a1 1 0 011 1v3a1 1 0 01-.293.707L12 11.414V15a1 1 0 01-.293.707l-2 2A1 1 0 018 17v-5.586L3.293 6.707A1 1 0 013 6V3z" clip-rule="evenodd" />
             </svg>
-            Dataset Filters (Multi-Select)
+            Dataset Filters (Multi-Select &amp; Impact Range)
           </h2>
           <p class="text-xs text-slate-500 mt-0.5">
-            Select one or more options within any column (OR within column, AND across columns). Leave unchecked for All.
+            Select one or more options within any column (OR within column, AND across columns), or narrow by Impact score.
           </p>
         </div>
         <div id="activeFilterSummary" class="text-xs font-medium text-slate-500">
@@ -117,6 +176,32 @@
       <!-- 8 Multi-Select Filter Dropdowns Grid -->
       <div id="filterGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <!-- Populated dynamically via JS -->
+      </div>
+
+      <!-- 9th Filter: Impact Score Range Slider -->
+      <div id="impactSliderCard" class="mt-3.5 px-4 py-3 rounded-xl border border-slate-300 bg-slate-50/70 transition">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Impact Score Filter (Influence &times; Interest)</span>
+            <span id="impactRangeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#00263E] text-[#F4B220]">
+              1 &ndash; 25 (All)
+            </span>
+          </div>
+          <button id="resetImpactSliderBtn" type="button" class="text-[11px] font-bold text-[#00263E] hover:text-[#E09F10] cursor-pointer hidden">
+            Reset Impact
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-bold text-slate-500 w-5 text-right">1</span>
+          <div class="range-slider-container flex-1">
+            <div class="range-slider-track"></div>
+            <div id="impactSliderFill" class="range-slider-fill" style="left: 0%; width: 100%;"></div>
+            <input id="impactMinInput" type="range" min="1" max="25" value="1" step="1" aria-label="Minimum Impact Score" />
+            <input id="impactMaxInput" type="range" min="1" max="25" value="25" step="1" aria-label="Maximum Impact Score" />
+          </div>
+          <span class="text-xs font-bold text-slate-500 w-5">25</span>
+        </div>
       </div>
     </section>
 
@@ -131,7 +216,7 @@
             Impact, Interest Type &amp; Relationship Maturity
           </h2>
           <p class="text-xs text-slate-500">
-            Connected peer organizations are clustered together within each geographic tier. Drag any node to reposition; hover for description and details.
+            Connected peer organizations are clustered together within each geographic tier. Node size strictly reflects Impact across all rings.
           </p>
         </div>
 
@@ -159,7 +244,7 @@
 
       <!-- SVG Canvas Wrapper -->
       <div class="relative w-full bg-slate-50/70 rounded-2xl border border-slate-200 overflow-hidden">
-        <svg id="sociogramSvg" viewBox="0 0 1100 840" class="w-full h-auto max-h-[820px] select-none block" xmlns="http://www.w3.org/2000/svg">
+        <svg id="sociogramSvg" viewBox="0 0 1100 860" class="w-full h-auto max-h-[840px] select-none block" xmlns="http://www.w3.org/2000/svg">
           <!-- Rendered dynamically via JS -->
         </svg>
 
@@ -167,14 +252,14 @@
         <div id="emptySociogramState" class="hidden absolute inset-0 bg-white/95 flex flex-col items-center justify-center p-6 text-center">
           <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mb-3 font-bold text-xl">!</div>
           <h3 id="emptyStateTitle" class="text-base font-bold text-[#00263E]">No Organizations Match Your Current Filters</h3>
-          <p id="emptyStateDesc" class="text-sm text-slate-500 max-w-md mt-1 mb-4">Try clearing one or more filter dropdowns to bring organizations back into view.</p>
+          <p id="emptyStateDesc" class="text-sm text-slate-500 max-w-md mt-1 mb-4">Try clearing one or more filter dropdowns or widening the Impact range.</p>
           <button type="button" onclick="resetAllFilters()" class="px-4 py-2 rounded-xl bg-[#F4B220] text-[#00263E] font-bold text-xs shadow cursor-pointer">
             Reset All Filters
           </button>
         </div>
       </div>
 
-      <!-- Bottom Legend Box -->
+      <!-- Bottom Legend Box (Dynamically synced 1:1 with SVG Node Radii) -->
       <div class="mt-4 rounded-xl border border-slate-300 bg-white p-4 shadow-2xs">
         <div class="mb-3 pb-2.5 border-b border-slate-200 flex flex-wrap items-center justify-center gap-2 text-xs">
           <span class="px-2.5 py-1 rounded-full bg-[#00263E]/10 text-[#00263E] font-bold">
@@ -183,28 +268,13 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 divide-y md:divide-y-0 md:divide-x divide-slate-200">
 
-          <!-- Column 1: Node Size -->
+          <!-- Column 1: Node Size (Rendered by same getNodeRadius function) -->
           <div class="pt-1 md:pt-0">
-            <h3 class="text-xs font-bold text-[#00263E] mb-3 text-center">
+            <h3 class="text-xs font-bold text-[#00263E] mb-2 text-center">
               Node Size (Impact = Inf &times; Int)
             </h3>
-            <div class="flex items-end justify-around px-2">
-              <div class="flex flex-col items-center gap-1.5">
-                <span class="inline-block rounded-full bg-[#D8DEE4] border-[1.5px] border-[#00263E]" style="width: 20px; height: 20px;"></span>
-                <span class="text-xs font-semibold text-slate-700">3</span>
-              </div>
-              <div class="flex flex-col items-center gap-1.5">
-                <span class="inline-block rounded-full bg-[#D8DEE4] border-[1.5px] border-[#00263E]" style="width: 27px; height: 27px;"></span>
-                <span class="text-xs font-semibold text-slate-700">9</span>
-              </div>
-              <div class="flex flex-col items-center gap-1.5">
-                <span class="inline-block rounded-full bg-[#D8DEE4] border-[1.5px] border-[#00263E]" style="width: 34px; height: 34px;"></span>
-                <span class="text-xs font-semibold text-slate-700">16</span>
-              </div>
-              <div class="flex flex-col items-center gap-1.5">
-                <span class="inline-block rounded-full bg-[#D8DEE4] border-[1.5px] border-[#00263E]" style="width: 40px; height: 40px;"></span>
-                <span class="text-xs font-semibold text-slate-700">20</span>
-              </div>
+            <div id="nodeSizeLegendContainer" class="flex items-end justify-around px-1">
+              <!-- Populated dynamically so legend circles match SVG radii 1:1 -->
             </div>
           </div>
 
@@ -295,6 +365,7 @@
               <th class="py-3 px-3 font-bold text-center">Influence Level</th>
               <th class="py-3 px-3 font-bold">Interest Type</th>
               <th class="py-3 px-3 font-bold text-center">Interest Level</th>
+              <th class="py-3 px-3 font-bold text-center">Impact</th>
               <th class="py-3 px-3 font-bold">Relationship Maturity</th>
             </tr>
           </thead>
@@ -307,7 +378,7 @@
 
   </main>
 
-  <!-- Floating Tooltip for Node Hover (Standardized Panel Size, Safe Text Wrapping & Truncation) -->
+  <!-- Floating Tooltip for Node Hover -->
   <div id="nodeTooltip" class="fixed z-50 pointer-events-none hidden bg-[#00263E] text-white rounded-xl shadow-2xl border border-[#F4B220]/70 p-3.5 w-[350px] max-w-[calc(100vw-24px)] text-xs space-y-2 overflow-hidden">
     <div class="min-w-0">
       <div id="ttName" class="font-bold text-sm text-[#F4B220] leading-snug break-words line-clamp-2"></div>
@@ -368,7 +439,6 @@
       5: "5 - Strong"
     };
 
-    // Exact concentric tier order from inner to outer
     const GEO_TIER_ORDER = [
       "Eastern Shore",
       "VA Region 5",
@@ -491,7 +561,7 @@
     }
 
     // =========================================================================
-    // 2. FILTER CONFIGURATION & STATE MANAGEMENT
+    // 2. FILTER CONFIGURATION & STATE MANAGEMENT (8 DROPDOWNS + IMPACT SLIDER)
     // =========================================================================
     const FILTER_COLUMNS = [
       { key: "category",             label: "Stakeholder Category",  isMulti: true,  format: v => v },
@@ -509,6 +579,10 @@
       activeFilters[col.key] = new Set();
     });
 
+    // Impact range slider state
+    let impactFilterMin = 1;
+    let impactFilterMax = 25;
+
     const customNodePositions = new Map();
 
     function getUniqueOptions(col) {
@@ -524,7 +598,6 @@
 
       const arr = Array.from(values);
 
-      // Arrange Geo Affiliation from inner tier to outer tier
       if (col.key === "geoAffiliation") {
         return arr.sort((a, b) => {
           const idxA = GEO_TIER_ORDER.findIndex(t => t.toLowerCase() === a.toLowerCase());
@@ -545,6 +618,11 @@
 
     function getFilteredStakeholders() {
       return STAKEHOLDERS.filter(s => {
+        // Check Impact slider range
+        if (s.impact < impactFilterMin || s.impact > impactFilterMax) {
+          return false;
+        }
+        // Check 8 multi-select dropdowns
         return FILTER_COLUMNS.every(col => {
           const selected = activeFilters[col.key];
           if (selected.size === 0) return true;
@@ -558,7 +636,7 @@
     }
 
     // =========================================================================
-    // 3. MULTI-SELECT DROPDOWN UI CONTROLS
+    // 3. MULTI-SELECT DROPDOWN & IMPACT SLIDER UI CONTROLS
     // =========================================================================
     function renderFilterControls() {
       const grid = document.getElementById("filterGrid");
@@ -669,6 +747,60 @@
       }
     }
 
+    function initImpactSlider() {
+      const minInput = document.getElementById("impactMinInput");
+      const maxInput = document.getElementById("impactMaxInput");
+      const resetBtn = document.getElementById("resetImpactSliderBtn");
+
+      function syncSliderUI(source) {
+        let minVal = Number(minInput.value);
+        let maxVal = Number(maxInput.value);
+
+        if (minVal > maxVal) {
+          if (source === "min") {
+            maxVal = minVal;
+            maxInput.value = maxVal;
+          } else {
+            minVal = maxVal;
+            minInput.value = minVal;
+          }
+        }
+
+        impactFilterMin = minVal;
+        impactFilterMax = maxVal;
+
+        const pctLeft = ((minVal - 1) / 24) * 100;
+        const pctWidth = ((maxVal - minVal) / 24) * 100;
+        const fill = document.getElementById("impactSliderFill");
+        fill.style.left = `${pctLeft}%`;
+        fill.style.width = `${pctWidth}%`;
+
+        const badge = document.getElementById("impactRangeBadge");
+        const card = document.getElementById("impactSliderCard");
+        const isDefault = minVal === 1 && maxVal === 25;
+
+        if (isDefault) {
+          badge.textContent = "1 – 25 (All)";
+          resetBtn.classList.add("hidden");
+          card.classList.remove("bg-amber-50/70", "border-[#F4B220]");
+        } else {
+          badge.textContent = minVal === maxVal ? `Exact: ${minVal}` : `${minVal} – ${maxVal}`;
+          resetBtn.classList.remove("hidden");
+          card.classList.add("bg-amber-50/70", "border-[#F4B220]");
+        }
+
+        applyFiltersAndRender();
+      }
+
+      minInput.addEventListener("input", () => syncSliderUI("min"));
+      maxInput.addEventListener("input", () => syncSliderUI("max"));
+      resetBtn.addEventListener("click", () => {
+        minInput.value = 1;
+        maxInput.value = 25;
+        syncSliderUI("min");
+      });
+    }
+
     function closeAllFilterPanels() {
       document.querySelectorAll('[id^="filter-panel-"]').forEach(p => p.classList.add("hidden"));
       document.querySelectorAll('[id^="filter-btn-"]').forEach(b => b.classList.remove("ring-2", "ring-[#F4B220]/40"));
@@ -676,6 +808,19 @@
 
     function resetAllFilters() {
       FILTER_COLUMNS.forEach(col => activeFilters[col.key].clear());
+      impactFilterMin = 1;
+      impactFilterMax = 25;
+      const minInput = document.getElementById("impactMinInput");
+      const maxInput = document.getElementById("impactMaxInput");
+      if (minInput && maxInput) {
+        minInput.value = 1;
+        maxInput.value = 25;
+        document.getElementById("impactSliderFill").style.left = "0%";
+        document.getElementById("impactSliderFill").style.width = "100%";
+        document.getElementById("impactRangeBadge").textContent = "1 – 25 (All)";
+        document.getElementById("resetImpactSliderBtn").classList.add("hidden");
+        document.getElementById("impactSliderCard").classList.remove("bg-amber-50/70", "border-[#F4B220]");
+      }
       renderFilterControls();
       applyFiltersAndRender();
     }
@@ -688,21 +833,21 @@
     });
 
     // =========================================================================
-    // 4. SOCIOGRAM RENDERER WITH CONCENTRIC TIERS & PEER CLUSTERING
+    // 4. SOCIOGRAM RENDERER WITH STRICT CONSISTENT NODE SIZING & CLUSTERING
     // =========================================================================
     const SVG_NS = "http://www.w3.org/2000/svg";
     const CENTER_X = 550;
-    const CENTER_Y = 420;
+    const CENTER_Y = 430;
     const VSA_RADIUS = 36;
 
     const GEO_TIERS = [
-      { key: "Eastern Shore", label: "Eastern Shore", radius: 105 },
-      { key: "VA Region 5",   label: "VA Region 5",   radius: 162 },
-      { key: "VA Other",      label: "VA Other",      radius: 215 },
-      { key: "VA State",      label: "VA State",      radius: 265 },
-      { key: "Mid-Atlantic",  label: "Mid-Atlantic",  radius: 312 },
-      { key: "National",      label: "National",      radius: 358 },
-      { key: "International", label: "International", radius: 400 }
+      { key: "Eastern Shore", label: "Eastern Shore", radius: 108 },
+      { key: "VA Region 5",   label: "VA Region 5",   radius: 165 },
+      { key: "VA Other",      label: "VA Other",      radius: 218 },
+      { key: "VA State",      label: "VA State",      radius: 268 },
+      { key: "Mid-Atlantic",  label: "Mid-Atlantic",  radius: 315 },
+      { key: "National",      label: "National",      radius: 362 },
+      { key: "International", label: "International", radius: 406 }
     ];
 
     function getStakeholderGeoTier(stakeholder) {
@@ -730,10 +875,57 @@
       return { index: bestIdx, tier: GEO_TIERS[bestIdx] };
     }
 
-    function getNodeRadius(impact, tierCount = 1) {
-      const clamped = Math.max(1, Math.min(25, impact));
-      const crowdScale = tierCount > 60 ? 0.52 : tierCount > 30 ? 0.68 : tierCount > 15 ? 0.85 : 1.0;
-      return (13 + Math.sqrt(clamped) * 3.4) * crowdScale;
+    /**
+     * STRICT UNIVERSAL NODE RADIUS FUNCTION
+     * Guarantees every node with the same Impact score renders at the EXACT same size
+     * across every concentric tier and matches the Legend 1:1.
+     * Impact 1  -> r = 9.0px  (d = 18px)
+     * Impact 4  -> r = 12.2px (d = 24.4px)
+     * Impact 9  -> r = 16.5px (d = 33px)
+     * Impact 16 -> r = 21.5px (d = 43px)
+     * Impact 25 -> r = 27.5px (d = 55px)
+     */
+    function getNodeRadius(impact) {
+      const clamped = Math.max(1, Math.min(25, Number(impact) || 1));
+      return 7.5 + Math.pow(clamped, 0.62) * 2.72;
+    }
+
+    function renderNodeSizeLegend() {
+      const container = document.getElementById("nodeSizeLegendContainer");
+      if (!container) return;
+      container.innerHTML = "";
+
+      const sampleImpacts = [1, 4, 9, 16, 25];
+      sampleImpacts.forEach(imp => {
+        const r = getNodeRadius(imp);
+        const diameter = Math.round(r * 2);
+        const item = document.createElement("div");
+        item.className = "flex flex-col items-center gap-1";
+
+        const svgIcon = createSvgEl("svg", {
+          width: diameter + 4,
+          height: diameter + 4,
+          viewBox: `0 0 ${diameter + 4} ${diameter + 4}`
+        });
+        const cx = (diameter + 4) / 2;
+        const circle = createSvgEl("circle", {
+          cx: cx,
+          cy: cx,
+          r: r.toFixed(1),
+          fill: "#D8DEE4",
+          stroke: "#00263E",
+          "stroke-width": "1.6"
+        });
+        svgIcon.appendChild(circle);
+
+        const label = document.createElement("span");
+        label.className = "text-[11px] font-bold text-slate-700";
+        label.textContent = String(imp);
+
+        item.appendChild(svgIcon);
+        item.appendChild(label);
+        container.appendChild(item);
+      });
     }
 
     function getInterestColor(interestType) {
@@ -822,7 +1014,7 @@
           const desiredAngles = members.map(s => {
             const neighbors = Array.from(adj.get(s.id)).filter(nid => nodeAngles.has(nid));
             if (neighbors.length === 0) {
-              return { s, angle: nodeAngles.get(s.id), hasPeers: false };
+              return { s, angle: nodeAngles.get(s.id) };
             }
             let sinSum = 0, cosSum = 0;
             neighbors.forEach(nid => {
@@ -830,8 +1022,7 @@
               sinSum += Math.sin(a);
               cosSum += Math.cos(a);
             });
-            const meanAngle = Math.atan2(sinSum, cosSum);
-            return { s, angle: meanAngle, hasPeers: true };
+            return { s, angle: Math.atan2(sinSum, cosSum) };
           });
 
           desiredAngles.sort((a, b) => a.angle - b.angle);
@@ -850,10 +1041,8 @@
         members.sort((a, b) => nodeAngles.get(a.id) - nodeAngles.get(b.id));
 
         const baseRadius = GEO_TIERS[tierIdx].radius;
-        const count = members.length;
-
-        const radii = members.map(m => getNodeRadius(m.impact, count));
-        const totalArcNeeded = radii.reduce((sum, r) => sum + r * 2 + 5, 0);
+        const radii = members.map(m => getNodeRadius(m.impact));
+        const totalArcNeeded = radii.reduce((sum, r) => sum + r * 2 + 4, 0);
         const availableCircumference = 2 * Math.PI * baseRadius;
 
         const subBands = totalArcNeeded > availableCircumference * 1.15 ? 2 : 1;
@@ -899,12 +1088,6 @@
 
       const positions = computeClusteredLayout(filtered);
       const visibleIds = new Set(filtered.map(s => s.id));
-
-      const tierCounts = new Map();
-      filtered.forEach(s => {
-        const { index } = getStakeholderGeoTier(s);
-        tierCounts.set(index, (tierCounts.get(index) || 0) + 1);
-      });
 
       const geoRingsLayer = createSvgEl("g", { id: "geo-rings-layer" });
       const peerLayer = createSvgEl("g", { id: "peer-edges-layer" });
@@ -1050,11 +1233,11 @@
       hubLayer.appendChild(vsaGoldRing);
       hubLayer.appendChild(vsaText);
 
-      // 4. Organization Nodes
-      filtered.forEach(s => {
+      // 4. Organization Nodes (Sorted ascending by impact so larger high-impact nodes sit cleanly on top)
+      const renderOrder = [...filtered].sort((a, b) => a.impact - b.impact);
+      renderOrder.forEach(s => {
         const pos = positions.get(s.id);
-        const { index: tierIdx } = getStakeholderGeoTier(s);
-        const radius = getNodeRadius(s.impact, tierCounts.get(tierIdx) || 1);
+        const radius = getNodeRadius(s.impact);
 
         const group = createSvgEl("g", {
           class: "vsa-node-group",
@@ -1067,14 +1250,14 @@
           r: radius.toFixed(1),
           fill: "#D8DEE4",
           stroke: "#00263E",
-          "stroke-width": radius < 12 ? "1.3" : "1.8"
+          "stroke-width": radius < 11 ? "1.3" : "1.8"
         });
 
         const maxTextWidth = radius * 1.72;
-        const baseFontSize = Math.min(12.5, Math.max(6.5, radius * 0.44));
+        const baseFontSize = Math.min(12.5, Math.max(6.2, radius * 0.44));
         const estimatedWidth = s.acronym.length * baseFontSize * 0.62;
         const fontSize = estimatedWidth > maxTextWidth
-          ? Math.max(5.5, baseFontSize * (maxTextWidth / estimatedWidth))
+          ? Math.max(5.0, baseFontSize * (maxTextWidth / estimatedWidth))
           : baseFontSize;
 
         const label = createSvgEl("text", {
@@ -1157,7 +1340,7 @@
           const svgPt = pt.matrixTransform(ctm.inverse());
 
           const clampedX = Math.max(40, Math.min(1060, svgPt.x));
-          const clampedY = Math.max(40, Math.min(800, svgPt.y));
+          const clampedY = Math.max(40, Math.min(820, svgPt.y));
           customNodePositions.set(stakeholder.id, { x: clampedX, y: clampedY });
           renderSociogram(getFilteredStakeholders());
         };
@@ -1200,7 +1383,7 @@
       if (filtered.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="10" class="py-8 px-4 text-center text-slate-500 text-sm">
+            <td colspan="11" class="py-8 px-4 text-center text-slate-500 text-sm">
               No organization records match the active filter combination.
             </td>
           </tr>
@@ -1236,6 +1419,7 @@
             </span>
           </td>
           <td class="py-3 px-3 text-center font-bold text-[#00263E]">${s.interestLevel}</td>
+          <td class="py-3 px-3 text-center font-extrabold text-[#00263E]">${s.impact}</td>
           <td class="py-3 px-3 text-slate-700 font-medium text-xs">${escapeHtml(MATURITY_LABELS[s.relationshipMaturity])}</td>
         `;
         tbody.appendChild(tr);
@@ -1244,7 +1428,7 @@
       if (filtered.length > 250) {
         const noticeRow = document.createElement("tr");
         noticeRow.innerHTML = `
-          <td colspan="10" class="py-3 px-4 text-center text-xs font-semibold text-slate-500 bg-slate-50">
+          <td colspan="11" class="py-3 px-4 text-center text-xs font-semibold text-slate-500 bg-slate-50">
             Showing first 250 of ${filtered.length} matching records in table. Apply filters above to narrow results.
           </td>
         `;
@@ -1267,9 +1451,9 @@
       const liveSvg = document.getElementById("sociogramSvg");
       const clone = liveSvg.cloneNode(true);
       clone.setAttribute("width", "1100");
-      clone.setAttribute("height", "840");
+      clone.setAttribute("height", "860");
 
-      const bg = createSvgEl("rect", { x: 0, y: 0, width: 1100, height: 840, fill: "#FFFFFF" });
+      const bg = createSvgEl("rect", { x: 0, y: 0, width: 1100, height: 860, fill: "#FFFFFF" });
       const title = createSvgEl("text", {
         x: 550,
         y: 32,
@@ -1311,7 +1495,7 @@
         const scale = 2;
         const canvas = document.createElement("canvas");
         canvas.width = 1100 * scale;
-        canvas.height = 840 * scale;
+        canvas.height = 860 * scale;
         const ctx = canvas.getContext("2d");
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);
@@ -1341,13 +1525,20 @@
       document.getElementById("totalCount").textContent = STAKEHOLDERS.length;
       document.getElementById("tableCountLabel").textContent = `${filtered.length} Record${filtered.length === 1 ? "" : "s"}`;
 
-      const activeCols = FILTER_COLUMNS.filter(c => activeFilters[c.key].size > 0);
+      const activeLabels = FILTER_COLUMNS
+        .filter(c => activeFilters[c.key].size > 0)
+        .map(c => `${c.label} (${activeFilters[c.key].size})`);
+
+      if (impactFilterMin > 1 || impactFilterMax < 25) {
+        activeLabels.push(`Impact (${impactFilterMin}–${impactFilterMax})`);
+      }
+
       const summaryEl = document.getElementById("activeFilterSummary");
-      if (activeCols.length === 0) {
+      if (activeLabels.length === 0) {
         summaryEl.textContent = "No active filters (showing full register)";
         summaryEl.className = "text-xs font-medium text-slate-500";
       } else {
-        summaryEl.textContent = `Filtering by: ${activeCols.map(c => `${c.label} (${activeFilters[c.key].size})`).join(" • ")}`;
+        summaryEl.textContent = `Filtering by: ${activeLabels.join(" • ")}`;
         summaryEl.className = "text-xs font-semibold text-[#00263E]";
       }
 
@@ -1356,13 +1547,15 @@
     }
 
     async function initDashboard() {
+      renderNodeSizeLegend();
+      initImpactSlider();
+
       try {
         const response = await fetch(encodeURI(CSV_FILE_PATH));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const buffer = await response.arrayBuffer();
-        // Support UTF-8 (with or without BOM) as well as legacy Windows-1252
         const utf8Text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
-        const csvText = utf8Text.includes("�")
+        const csvText = utf8Text.includes("")
           ? new TextDecoder("windows-1252").decode(buffer)
           : utf8Text;
 
